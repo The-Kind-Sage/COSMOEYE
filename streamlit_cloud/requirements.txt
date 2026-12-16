@@ -1,0 +1,11 @@
+# CPU-only build for Streamlit Community Cloud (no GPU there, and it keeps the install small).
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+torchvision
+numpy
+h5py
+tqdm
+opencv-python-headless
+albumentations
+matplotlib
+streamlit

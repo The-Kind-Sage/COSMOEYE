@@ -160,3 +160,16 @@ If no release exists yet, publish one from the repository page: **Releases → N
 ## License & disclaimer
 
 This project is a research/triage aid only. Model outputs are a machine-learning screening tool and **must be verified by a qualified geohazard specialist** before any emergency response or infrastructure decisions.
+
+---
+
+## Run it online (Streamlit Community Cloud)
+
+The `streamlit_cloud/` folder is a ready-made entry point for [Streamlit Community Cloud](https://share.streamlit.io),
+which hosts the dashboard for free on CPU:
+
+1. Sign in at share.streamlit.io with GitHub and click **Create app**.
+2. Repository: this repo. Branch: the one that contains `streamlit_cloud/`. Main file path: `streamlit_cloud/streamlit_app.py`.
+3. Deploy. Streamlit installs the CPU-only packages from `streamlit_cloud/requirements.txt`; the first start takes a few minutes.
+
+Local setup is unchanged: the root `requirements.txt` still targets a CUDA GPU.
