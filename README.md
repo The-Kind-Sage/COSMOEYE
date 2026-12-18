@@ -2,6 +2,8 @@
 
 **Change Observation and Satellite Monitoring Of Slopes — Nepal**
 
+> **Live app:** https://cosmoeye.streamlit.app/ · **Project write-up:** https://rohitchand.me/work/cosmoeye/ · **Portfolio:** https://rohitchand.me — by [Rohit Chand](https://rohitchand.me)
+
 COSMOS-EYE is a self-contained deep-learning pipeline for landslide detection from satellite imagery, built from scratch in PyTorch. It ingests multi-temporal Sentinel-2 and DEM data and produces per-pixel landslide segmentation masks, complete with a bilingual (English/Nepali) interactive dashboard for triage of detected landslide events.
 
 No external cloud APIs are used — the full pipeline (data conversion, training, inference, evaluation, and visualization) runs locally.
