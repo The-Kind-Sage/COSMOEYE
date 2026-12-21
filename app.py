@@ -65,6 +65,8 @@ st.set_page_config(page_title="COSMOS-EYE Landslide Insight Dashboard",
                    page_icon="🛰️", layout="wide")
 st.title("COSMOS-EYE: Landslide Insight Dashboard")
 st.caption("Change Observation and Satellite Monitoring Of Slopes — Nepal")
+st.caption("In testing, the model found 36% of landslide pixels, and 37% of what it "
+           "flagged was correct. Have a specialist confirm every detection.")
 st.divider()
 
 
