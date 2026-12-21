@@ -52,6 +52,9 @@ class PATHS:
     # ── Models ────────────────────────────────────────────────────────────
     MODELS_DIR          = _p("models")
     WEIGHTS             = _p("models", "landslide_unet_weights.pth")
+    # z-score statistics the released weights were trained with. Tracked in git:
+    # data/ is ignored, so a fresh clone has no data/TrainData/norm_stats.npz.
+    MODEL_NORM_STATS    = _p("models", "norm_stats.npz")
     WEIGHTS_PREV        = _p("models", "landslide_unet_weights.prev.pth")
     THRESHOLD_JSON      = _p("models", "landslide_best_threshold.json")
     THRESHOLD_JSON_PREV = _p("models", "landslide_best_threshold.prev.json")
