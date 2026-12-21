@@ -161,4 +161,6 @@ If no release exists yet, publish one from the repository page: **Releases → N
 
 ## License & disclaimer
 
+This project's code is released under the [MIT License](LICENSE). Datasets and satellite imagery keep their own licences (see Attribution above).
+
 This project is a research/triage aid only. Model outputs are a machine-learning screening tool and **must be verified by a qualified geohazard specialist** before any emergency response or infrastructure decisions.
