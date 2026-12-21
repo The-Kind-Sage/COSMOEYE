@@ -7,7 +7,7 @@ Self-contained landslide detection pipeline for the **Sen12Landslides** benchmar
 ## Project status
 
 - Dataset: **Sen12Landslides** (13,628 local tiles; Sentinel-2 10-band + DEM, 15 acquisition frames per tile)
-- Model: custom U-Net, **18.3M params** — SE channel attention, residual blocks, spatial-attention skip connections, deep supervision, 3-level encoder (bottleneck at 16x16)
+- Model: custom U-Net, **8.1M params** (64 base filters) — SE channel attention, residual blocks, spatial-attention skip connections, deep supervision, 3-level encoder (bottleneck at 16x16)
 - Input: 3 event-aligned temporal windows x 14 bands = **42 channels**
 - Training: event-disjoint split, self-paced label-trust sampling, EMA + SWA, Tversky + weighted BCE/Dice loss, 12-view multi-scale TTA, optional NDVI inference gate (off in the released model)
 
@@ -125,7 +125,7 @@ Earlier 1-epoch test (65/35 val split), where the gate lowered every score:
 | IoU | 14.8% | 20.6% |
 | Threshold | 0.45 | 0.69 |
 
-A 20-epoch run is the current training target (~4 min/epoch).
+The 20-epoch run is finished. It used a larger 18.3M-parameter version of the model, which peaked at epoch 1 and then overfit, so the released model is smaller and training now stops early.
 
 ---
 
@@ -137,6 +137,5 @@ A 20-epoch run is the current training target (~4 min/epoch).
 
 ### Roadmap
 
-1. Finish 20-epoch baseline (in progress)
-2. Label-refinement loop (train -> predict -> merge confident predictions + NDVI heuristics into masks -> retrain; largest documented lever, ~+25-30 IoU)
-3. Full 15-frame temporal modeling (U-ConvLSTM-style) for comparability with the official benchmark
+1. Label-refinement loop (train -> predict -> merge confident predictions + NDVI heuristics into masks -> retrain; largest documented lever, ~+25-30 IoU)
+2. Full 15-frame temporal modeling (U-ConvLSTM-style) for comparability with the official benchmark
