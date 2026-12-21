@@ -14,7 +14,8 @@ No external cloud APIs are used — the full pipeline (data conversion, training
 
 - **Input**: 3 event-aligned temporal windows (PRE / POST / LATE) × 14 bands (10 Sentinel-2 bands, DEM, slope, valid-observation fraction, NDVI) = **42-channel** tiles of shape `(3, 128, 128, 14)`.
 - **Model**: custom PyTorch U-Net with SE channel attention, residual blocks, spatial-attention skip connections, deep supervision, and a 16×16 bottleneck.
-- **Training**: event-disjoint train/validation split, self-paced label-trust sampling, EMA + SWA weight averaging, weighted BCE + Dice + Tversky loss, 12-view multi-scale test-time augmentation, and an NDVI inference gate that suppresses false positives on vegetated ground.
+- **Training**: event-disjoint train/validation split, self-paced label-trust sampling, EMA + SWA weight averaging, weighted BCE + Dice + Tversky loss, and 12-view multi-scale test-time augmentation. An optional NDVI gate, which drops detections on green ground, was tested but did not raise the overall score, so it is switched off in the released model.
+- **Accuracy** (released model, 1,362 validation tiles from unseen events): precision 36.9%, recall 36.4%, F1 36.6%, IoU 22.4%. Use it as a screening aid and have a specialist confirm every detection.
 - **Output**: per-pixel segmentation masks, tuned decision thresholds, per-tile metrics, and a Streamlit dashboard (`app.py`) showing detection overlays, probability maps, and English/Nepali reports.
 
 For full pipeline details (data layout, architecture, loss, sampling, augmentations), see [docs/README.md](docs/README.md).
@@ -124,7 +125,7 @@ The trained U-Net weights and its tuned threshold are committed directly in the 
 | Asset | Location |
 |---|---|
 | `landslide_unet_weights.pth` | Trained model checkpoint (31 MB, base_filters 64, ~8.2M params) |
-| `landslide_best_threshold.json` | Tuned detection threshold (0.23) + NDVI-gate settings |
+| `landslide_best_threshold.json` | Tuned detection threshold (0.23) + NDVI-gate settings (gate off) |
 | `models/Old Models/` | Archived checkpoints from earlier runs |
 
 As a fallback, the same files can be fetched from a GitHub Release without cloning the repo:

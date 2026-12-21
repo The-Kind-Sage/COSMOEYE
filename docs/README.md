@@ -9,7 +9,7 @@ Self-contained landslide detection pipeline for the **Sen12Landslides** benchmar
 - Dataset: **Sen12Landslides** (13,628 local tiles; Sentinel-2 10-band + DEM, 15 acquisition frames per tile)
 - Model: custom U-Net, **18.3M params** — SE channel attention, residual blocks, spatial-attention skip connections, deep supervision, 3-level encoder (bottleneck at 16x16)
 - Input: 3 event-aligned temporal windows x 14 bands = **42 channels**
-- Training: event-disjoint split, self-paced label-trust sampling, EMA + SWA, Tversky + weighted BCE/Dice loss, 12-view multi-scale TTA, NDVI inference gate
+- Training: event-disjoint split, self-paced label-trust sampling, EMA + SWA, Tversky + weighted BCE/Dice loss, 12-view multi-scale TTA, optional NDVI inference gate (off in the released model)
 
 ---
 
@@ -76,7 +76,7 @@ Flips/rot90, affine scale 0.9-1.1, coarse hole-dropout (cloud simulation), rando
 ### Evaluation
 - Per-epoch: EMA weights, 2-view flip TTA, threshold grid 0.02
 - Final summary: best checkpoint, **12-view multi-scale TTA** (0.9/1.0/1.1 x 4 flips), threshold grid 0.01
-- **NDVI gate** (primary metric): predictions suppressed where post-event NDVI >= 0.48 (landslides are bare ground; vegetated detections are cloud/water/regrowth false positives). Ungated numbers reported alongside
+- **NDVI gate** (optional, off in the released model): suppresses predictions where post-event NDVI >= 0.48, on the idea that landslides are bare ground. It did not raise the overall score in testing
 - `train_history.csv` logs every epoch; best checkpoint saved to `landslide_unet_weights.pth` + `landslide_best_threshold.json`
 
 ---
@@ -105,7 +105,17 @@ Loads `landslide_unet_weights.pth`, normalizes with cached stats, applies the tu
 
 ## Results so far
 
-Latest pipeline, 1 epoch (honest 65/35 val split):
+Released model, NDVI gate off, on 1,362 validation tiles from unseen events:
+
+| Metric | Value |
+|---|---|
+| Precision | 36.9% |
+| Recall | 36.4% |
+| F1 | 36.6% |
+| IoU | 22.4% |
+| Threshold | 0.23 |
+
+Earlier 1-epoch test (65/35 val split), where the gate lowered every score:
 
 | Metric | NDVI-gated | Raw |
 |---|---|---|
