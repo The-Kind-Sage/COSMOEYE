@@ -140,10 +140,15 @@ def _fit_window_count(stacks):
 @functools.lru_cache(maxsize=1)
 def load_normalization_stats():
     """Load the dataset-global z-score stats used during training."""
-    if os.path.exists(NORM_STATS_PATH):
-        with np.load(NORM_STATS_PATH) as d:
-            return d["mean"].astype(np.float32), d["std"].astype(np.float32)
-    return None, None
+    for path in (PATHS.MODEL_NORM_STATS, NORM_STATS_PATH):
+        if os.path.exists(path):
+            with np.load(path) as d:
+                return d["mean"].astype(np.float32), d["std"].astype(np.float32)
+    # Never fall back to per-image min-max: the network was not trained on that
+    # scaling and silently returns meaningless masks.
+    raise FileNotFoundError(
+        f"Normalization stats not found at {PATHS.MODEL_NORM_STATS}. "
+        "They ship with the model weights; restore the file from git.")
 
 
 def infer_base_filters(state_dict, default=64):
