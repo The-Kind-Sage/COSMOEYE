@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import h5py
@@ -84,6 +85,15 @@ def list_real_tiles():
     return sorted(set(tiles))
 
 
+def sample_labels():
+    """Reference label of every bundled sample, so visitors know what to expect."""
+    path = os.path.join(PATHS.ROOT, "sample_tiles", "labels.json")
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 def show_insight(insight):
     """Render the insight record + bilingual verdict in the sidebar."""
     ne = {"Landslide pixels": "पहिरो पिक्सेल",
@@ -159,9 +169,13 @@ def show_insight(insight):
 # ---------------------------------------------------------------- sidebar
 with st.sidebar:
     st.header("Target Image")
-    tiles = list_real_tiles()
+    labels = sample_labels()
+    # Bundled samples first, in the order of labels.json
+    order = {name: i for i, name in enumerate(labels)}
+    tiles = sorted(list_real_tiles(), key=lambda t: (order.get(t, len(order)), t))
     selection = st.selectbox(
         "Select a real tile", tiles,
+        format_func=lambda t: f"{labels[t]} ({t[:-3]})" if t in labels else t,
         help="Searchable — all TrainData/TestData tiles") if tiles else None
 
     uploaded = st.file_uploader("Or upload a custom .h5 file", type=["h5"])

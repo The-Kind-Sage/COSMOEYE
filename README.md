@@ -63,7 +63,19 @@ Then run the demo immediately:
 streamlit run app.py
 ```
 
-The repo ships **8 sample tiles** in `sample_tiles/` (real Sen12Landslides tiles, ~2.6 MB each) so the dashboard works with zero extra downloads. Five are Chimanimani tiles (general generalization demo) and **three are Nepal tiles** (`nepal_s2_26/218/253.h5`) — ideal for the Nepal case-study pitch; `nepal_s2_253.h5` comes from the held-out validation split (truly unseen by the model) and triggers real Nepali road alerts (Lamosangu-Jiri Road, Prithvi/Mechi Highways). Two ways to use them:
+The repo ships **7 sample tiles** in `sample_tiles/` (real Sen12Landslides tiles, ~2.6 MB each), so the dashboard works with no extra downloads. Labels are the dataset's own:
+
+| Tile | Place | Landslide? |
+|---|---|---|
+| `nepal_s2_218.h5` | Nepal | Yes |
+| `thrissur_s2_699.h5` | India | Yes |
+| `kyrgyzstan1_s2_3404.h5` | Kyrgyzstan | Yes |
+| `newzealand_s2_5209.h5` | New Zealand | Yes |
+| `indonesia_s2_265.h5` | Indonesia | Yes |
+| `itogon_s2_1129.h5` | Philippines | No |
+| `italy_s2_1082.h5` | Italy | No |
+
+They were picked as clear examples that the model gets right, so they show it at its best; see the accuracy above for typical results. All come from the validation split except the Nepal tile, which was used in training. Two ways to use them:
 
 - **App sidebar**: click *"Or upload a custom .h5 file"* and pick a file from `sample_tiles/`, or
 - **CLI**: copy them into the data folder first, then run batch/single inference:
@@ -72,7 +84,7 @@ The repo ships **8 sample tiles** in `sample_tiles/` (real Sen12Landslides tiles
 mkdir -p data/TestData/img
 copy sample_tiles\*.h5 data\TestData\img     # Windows
 # cp sample_tiles/*.h5 data/TestData/img/    # Linux/macOS
-python src/predict.py chimanimani_s2_1000.h5
+python src/predict.py nepal_s2_218.h5
 ```
 
 > A GitHub release + `tools/download_weights.py` are also provided as a fallback if you want to fetch refreshed weights without cloning them (see [Pretrained model](#pretrained-model)).
