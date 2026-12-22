@@ -15,6 +15,11 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parents[1]
 TILES = ROOT / "data" / "TestData" / "img"
 TILES.mkdir(parents=True, exist_ok=True)
+# Samples shipped earlier; the running server still has its copies of them.
+for number in (1000, 1001, 1004, 1005, 1006):
+    old = f"chimanimani_s2_{number}.h5"
+    if not (ROOT / "sample_tiles" / old).exists():
+        (TILES / old).unlink(missing_ok=True)
 for tile in (ROOT / "sample_tiles").glob("*.h5"):
     target = TILES / tile.name
     if not target.exists():
