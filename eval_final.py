@@ -10,7 +10,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, Subset
 
-from model import CustomUNet
+from model import load_released_model
 from dataset import (LandslideDataset, NDVI_CHANNEL,
                      normalize_standardized_image, stack_temporal_stacks)
 from train import evaluate_dataset, WeightedBCEDiceLoss
@@ -41,18 +41,19 @@ val_loader = DataLoader(val_dataset, batch_size=16, shuffle=False, num_workers=0
 ndvi_mean = float(full_dataset.norm_mean[NDVI_CHANNEL])
 ndvi_std = float(full_dataset.norm_std[NDVI_CHANNEL])
 
-from predict import infer_base_filters
-state = torch.load(weights_path, map_location=device, weights_only=True)
-base_filters = infer_base_filters(state)
-model = CustomUNet(in_channels=42, out_channels=1, base_filters=base_filters).to(device)
-model.load_state_dict(state)
-model.eval()
+model = load_released_model(device)
 criterion = WeightedBCEDiceLoss().to(device)
+
+# Score at the shipped threshold with the 4-view TTA predict.py uses. Tuning the
+# threshold on these same tiles, as before, reports a number no user would get.
+with open(threshold_path, "r") as jf:
+    saved_threshold = json.load(jf)
+threshold = saved_threshold.get("threshold", 0.5)
 
 final_metrics = evaluate_dataset(
     model, val_loader, criterion, device,
-    thresholds=np.arange(0.01, 0.99, 0.01),
-    scales=(0.9, 1.0, 1.1),
+    thresholds=np.arange(0.005, 1.0, 0.005),
+    fixed_threshold=threshold,
     ndvi_gate=False, ndvi_mean=ndvi_mean, ndvi_std=ndvi_std,
 )
 
@@ -60,8 +61,8 @@ print("\n================ TRAINING SUMMARY (reproduced on saved checkpoint) ====
 print("Model Architecture: Custom PyTorch U-Net (42 Channels Temporal 3-Window, 3-Level)")
 print("                    SE + Residual + Skip Spatial-Attention + Deep Supervision")
 print("")
-print("--- Evaluation Metrics (Held-Out Validation Split, Raw/Ungated, Tuned Threshold, 12-view TTA) ---")
-print(f"Best Threshold: {final_metrics['threshold']:.2f}")
+print("--- Evaluation Metrics (Held-Out Validation Split, Raw/Ungated, Shipped Threshold, 4-view TTA) ---")
+print(f"Threshold: {final_metrics['threshold']:.2f}")
 print(f"Accuracy:  {final_metrics['accuracy'] * 100:.1f}%")
 print(f"Precision: {final_metrics['precision'] * 100:.1f}%")
 print(f"Recall:    {final_metrics['recall'] * 100:.1f}%")
@@ -69,15 +70,12 @@ print(f"F1-Score:  {final_metrics['f1'] * 100:.1f}%")
 print(f"Mean IoU:  {final_metrics['iou'] * 100:.1f}%  <-- Primary validation track (Raw/Ungated)")
 print(f"Precision at recall >= 60%: {final_metrics['precision_at_recall'] * 100:.1f}% "
       f"(threshold {final_metrics['threshold_at_recall']:.2f})")
-print(f"NDVI-gated reference: P {final_metrics['raw_precision'] * 100:.1f}% | "
+print(f"Ungated reference: P {final_metrics['raw_precision'] * 100:.1f}% | "
       f"R {final_metrics['raw_recall'] * 100:.1f}% | F1 {final_metrics['raw_f1'] * 100:.1f}% | "
       f"IoU {final_metrics['raw_iou'] * 100:.1f}% @ {final_metrics['raw_threshold']:.2f}")
 print("================================================================================")
 
 # ---------------------------------------------------------------- per-image pass
-with open(threshold_path, "r") as jf:
-    saved_threshold = json.load(jf)
-threshold = saved_threshold.get("threshold", 0.5)
 
 rows = []
 per_img_dir = PATHS.PER_IMAGE_VAL_DIR

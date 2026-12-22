@@ -1,3 +1,6 @@
+import json
+import os
+
 import numpy as np
 import torch
 import torch.nn as nn
@@ -85,6 +88,118 @@ class DoubleConvBlock(nn.Module):
         return self.relu(out + residual)
 
 
+class ChangeStem(nn.Module):
+    """Append explicit change channels to the 42-channel input.
+
+    For the 10 spectral bands and NDVI it adds POST-PRE and LATE-PRE, each with
+    the tile's own mean change removed. Season, haze and illumination shift a
+    whole tile at once, so the raw difference looks different in every region;
+    what is left after centring is change RELATIVE TO THE SURROUNDINGS, which is
+    what a landslide is, and it transfers to regions never seen in training.
+
+    Snow in the LATE window is replaced by the POST window first. LATE is one
+    single frame, so unlike the PRE/POST medians nothing filters it, and in
+    regions with a winter LATE frame (39% snow in Hokkaido) snow hid the scars.
+    The z-score statistics needed to recognise snow travel in the checkpoint.
+    """
+
+    WINDOW = 14
+    BANDS = list(range(10)) + [13]
+    EXTRA = 2 * len(BANDS)
+
+    def __init__(self, hide_region=True):
+        super().__init__()
+        self.hide_region = hide_region
+        if hide_region:     # presence in a checkpoint marks this variant
+            self.register_buffer("region_hidden", torch.ones(1))
+        self.register_buffer("mean", torch.zeros(14))
+        self.register_buffer("std", torch.ones(14))
+
+    def set_stats(self, mean, std):
+        self.mean.copy_(torch.as_tensor(mean))
+        self.std.copy_(torch.as_tensor(std))
+
+    def replace_late_snow(self, x):
+        green = x[:, 29:30] * self.std[1] + self.mean[1]    # LATE B03
+        swir = x[:, 36:37] * self.std[8] + self.mean[8]     # LATE B11
+        ndsi = (green - swir) / (green + swir + 1e-6)
+        snow = (ndsi > 0.4) & (green > 1000)
+        late = torch.where(snow, x[:, 14:28], x[:, 28:42])
+        return torch.cat([x[:, :28], late], dim=1)
+
+    @staticmethod
+    def remove_region_cues(x):
+        """Drop inputs that identify the region rather than the landslide.
+
+        Mean elevation and the valid-observation fraction separate the training
+        regions almost perfectly, so the network could learn "which region is
+        this" and fail on new ones. Elevation becomes relief within the tile;
+        validity is blanked.
+        """
+        x = x.clone()
+        dem = x[:, [10, 24, 38]]
+        x[:, [10, 24, 38]] = 5.0 * (dem - dem.mean(dim=(2, 3), keepdim=True))
+        x[:, [12, 26, 40]] = 0.0
+        return x
+
+    def forward(self, x):
+        x = self.replace_late_snow(x)
+        if self.hide_region:
+            x = self.remove_region_cues(x)
+        pre, post, late = (x[:, w * self.WINDOW:(w + 1) * self.WINDOW][:, self.BANDS]
+                           for w in range(3))
+        diff = torch.cat([post - pre, late - pre], dim=1)
+        diff = diff - diff.mean(dim=(2, 3), keepdim=True)
+        return torch.cat([x, diff], dim=1)
+
+
+def build_from_state(state_dict):
+    """Build the CustomUNet variant a checkpoint was trained with.
+
+    Width and the presence of the change stem are both read from the first
+    encoder conv, whose weight is (base_filters, encoder_inputs, 3, 3), so old
+    and new checkpoints load through the same call.
+    """
+    filters, inputs = state_dict["down1.conv.0.weight"].shape[:2]
+    model = CustomUNet(in_channels=42, out_channels=1, base_filters=int(filters),
+                       change_stem=int(inputs) == 42 + ChangeStem.EXTRA,
+                       hide_region="stem.region_hidden" in state_dict)
+    model.load_state_dict(state_dict)
+    return model
+
+
+class AveragedModels(nn.Module):
+    """Average the probabilities of several networks; returns logits."""
+
+    def __init__(self, members):
+        super().__init__()
+        self.members = nn.ModuleList(members)
+
+    def forward(self, x):
+        probs = torch.stack([torch.sigmoid(m(x).float()) for m in self.members]).mean(0)
+        return torch.logit(probs.clamp(1e-6, 1.0 - 1e-6))
+
+
+def load_released_model(device, weights_path=None, threshold_path=None):
+    """The model as shipped: the main weights plus any ensemble members.
+
+    The threshold JSON names the members, so weights, members and threshold
+    always change together. Retraining writes a JSON without members, which
+    falls back to the single new model.
+    """
+    from paths import PATHS, get_latest_threshold_path, get_latest_weights_path
+    paths = [weights_path or get_latest_weights_path()]
+    threshold_path = threshold_path or get_latest_threshold_path()
+    if os.path.exists(threshold_path):
+        with open(threshold_path) as f:
+            paths += [os.path.join(PATHS.ENSEMBLE_DIR, name)
+                      for name in json.load(f).get("ensemble", [])]
+    nets = [build_from_state(torch.load(p, map_location="cpu", weights_only=True))
+            for p in paths]
+    model = nets[0] if len(nets) == 1 else AveragedModels(nets)
+    return model.to(device).eval()
+
+
 class CustomUNet(nn.Module):
     """Custom U-Net built from scratch for segmenting
     multi-spectral satellite imagery.
@@ -108,10 +223,15 @@ class CustomUNet(nn.Module):
     """
 
     def __init__(self, in_channels=42, out_channels=1, base_filters=64,
-                 deep_supervision=True, prior_prob=0.015, dropout=0.2):
+                 deep_supervision=True, prior_prob=0.015, dropout=0.2,
+                 change_stem=False, hide_region=True):
         super(CustomUNet, self).__init__()
         self.deep_supervision = deep_supervision
         b = base_filters
+
+        self.stem = ChangeStem(hide_region) if change_stem else nn.Identity()
+        if change_stem:
+            in_channels = in_channels + ChangeStem.EXTRA
 
         # --- ENCODER (Downsampling) ---
         self.down1 = DoubleConvBlock(in_channels, b)
@@ -167,7 +287,7 @@ class CustomUNet(nn.Module):
 
     def forward(self, x, return_aux=False):
         # 1. Encoder pass
-        e1_features = self.down1(x)
+        e1_features = self.down1(self.stem(x))
         p1 = self.pool1(e1_features)
 
         e2_features = self.down2(p1)

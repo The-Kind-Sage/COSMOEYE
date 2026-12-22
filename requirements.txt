@@ -12,7 +12,6 @@ tqdm==4.68.3
 
 # --- Image Processing & Augmentation (dataset.py, augmentations.py, spatial_math.py, predict.py) ---
 opencv-python==4.13.0.92
-albumentations==2.0.8
 
 # --- Visualization (predict.py, src/confusion_matrix.py) ---
 matplotlib==3.11.0

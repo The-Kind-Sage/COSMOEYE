@@ -2,6 +2,8 @@
 
 **Change Observation and Satellite Monitoring Of Slopes — Nepal**
 
+> **Live app:** https://cosmoeye.streamlit.app/ · **Project write-up:** https://rohitchand.me/work/cosmoeye/ · **Portfolio:** https://rohitchand.me — by [Rohit Chand](https://rohitchand.me)
+
 COSMOS-EYE is a self-contained deep-learning pipeline for landslide detection from satellite imagery, built from scratch in PyTorch. It ingests multi-temporal Sentinel-2 and DEM data and produces per-pixel landslide segmentation masks, complete with a bilingual (English/Nepali) interactive dashboard for triage of detected landslide events.
 
 No external cloud APIs are used — the full pipeline (data conversion, training, inference, evaluation, and visualization) runs locally.
@@ -12,7 +14,9 @@ No external cloud APIs are used — the full pipeline (data conversion, training
 
 - **Input**: 3 event-aligned temporal windows (PRE / POST / LATE) × 14 bands (10 Sentinel-2 bands, DEM, slope, valid-observation fraction, NDVI) = **42-channel** tiles of shape `(3, 128, 128, 14)`.
 - **Model**: custom PyTorch U-Net with SE channel attention, residual blocks, spatial-attention skip connections, deep supervision, and a 16×16 bottleneck.
-- **Training**: event-disjoint train/validation split, self-paced label-trust sampling, EMA + SWA weight averaging, weighted BCE + Dice + Tversky loss, 12-view multi-scale test-time augmentation, and an NDVI inference gate that suppresses false positives on vegetated ground.
+- **Training**: event-disjoint train/validation split, region-balanced sampling, a separate dev split for choosing the epoch, EMA weight averaging, and a weighted BCE + Dice + Tversky loss. An optional NDVI gate, which drops detections on green ground, was tested but did not raise the overall score, so it is switched off in the released model.
+- **Released model**: the average of two U-Nets trained with different sampling and inputs.
+- **Accuracy** (released model, 1,362 validation tiles from unseen events): precision 44.0%, recall 44.1%, F1 44.0%, IoU 28.2%. Use it as a screening aid and have a specialist confirm every detection. See [docs/README.md](docs/README.md#results-so-far) for how it was measured and its limits.
 - **Output**: per-pixel segmentation masks, tuned decision thresholds, per-tile metrics, and a Streamlit dashboard (`app.py`) showing detection overlays, probability maps, and English/Nepali reports.
 
 For full pipeline details (data layout, architecture, loss, sampling, augmentations), see [docs/README.md](docs/README.md).
@@ -86,12 +90,12 @@ This creates `data/TrainData/img/` + `data/TrainData/mask/` and the sidecar meta
 ### 4. Train (only if retraining)
 
 ```bash
-python train.py 20                                  # 20 epochs (default)
-python train.py --epochs 20 --batch 16 --lr 2e-4    # explicit hyperparameters
-python train.py 20 --no-compile                     # skip torch.compile
+python train.py 16                                  # 16 epochs, ~35 min on an RTX 4050 laptop
+python train.py --epochs 16 --batch 16 --lr 5e-4    # explicit hyperparameters
+python train.py 5 --holdout hiroshima itogon        # test transfer to regions left out of training
 ```
 
-The best checkpoint is saved to `models/landslide_unet_weights.pth` with its tuned threshold in `models/landslide_best_threshold.json`. Per-epoch history and summaries are written under `results/training_runs/`.
+The first run packs the tiles into one ~19 GB cache file in `data/TrainData/`. Each run is saved under `results/training_runs/`. It replaces the released model in `models/` only if it scores a higher validation IoU on the same tiles.
 
 ### 5. Run inference / the dashboard
 
@@ -121,8 +125,10 @@ The trained U-Net weights and its tuned threshold are committed directly in the 
 
 | Asset | Location |
 |---|---|
-| `landslide_unet_weights.pth` | Trained model checkpoint (31 MB, base_filters 64, ~8.2M params) |
-| `landslide_best_threshold.json` | Tuned detection threshold (0.23) + NDVI-gate settings |
+| `landslide_unet_weights.pth` | First U-Net (31 MB, base_filters 64, ~8.2M params) |
+| `ensemble/region_balanced.pth` | Second U-Net, averaged with the first (31 MB) |
+| `norm_stats.npz` | Input scaling both networks need |
+| `landslide_best_threshold.json` | Detection threshold (0.23), NDVI-gate settings (gate off) and the list of averaged models |
 | `models/Old Models/` | Archived checkpoints from earlier runs |
 
 As a fallback, the same files can be fetched from a GitHub Release without cloning the repo:
@@ -158,6 +164,8 @@ If no release exists yet, publish one from the repository page: **Releases → N
 ---
 
 ## License & disclaimer
+
+This project's code is released under the [MIT License](LICENSE). Datasets and satellite imagery keep their own licences (see Attribution above).
 
 This project is a research/triage aid only. Model outputs are a machine-learning screening tool and **must be verified by a qualified geohazard specialist** before any emergency response or infrastructure decisions.
 

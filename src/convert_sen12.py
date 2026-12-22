@@ -22,6 +22,11 @@ SCL_VAR = "SCL"
 # only SCL marks them. Feeding them to np.nanmedian pulled the POST composite,
 # the NDVI gate and the label-trust weights toward garbage.
 SCL_INVALID = (3, 8, 9, 10, 255)
+# 11 = snow/ice. A real observation of the surface, but it hides landslides, so
+# it is used only where a pixel has no snow-free observation in the window.
+# Without this, Hokkaido (September event, frames running into winter) got POST
+# composites that were a patchwork of bare slopes and snow.
+SCL_SNOW = 11
 # Channel 12 was previously written as a constant zero ("reserved"), i.e. 3 of
 # the network's 42 input channels carried no information at all. It now holds
 # the per-pixel fraction of frames in the window that were valid observations,
@@ -63,14 +68,35 @@ def resolve_windows(annotated, pre_post):
     """Return the three (f0, f1) frame windows for a tile."""
     if annotated and pre_post is not None:
         pre, post = pre_post
-        # Clamp to 13, not 14: post=14 would make the POST window slice(14, 14),
-        # which is EMPTY, and an empty nanmedian silently zeroes all 14 channels
-        # of that window. Observed post values are 6..9, so this never fires on
-        # the current archive - it is a guard, not a live fix.
         pre = max(0, min(pre, 13))
-        post = max(0, min(post, 13))
-        return [(0, pre), (post, 13), (14, 14)]
+        post = max(0, min(post, 14))
+        # An event just before frame 14 has only that frame after it. Clamping
+        # post to 13 (as before) put a PRE-event frame in the POST window of
+        # the 88 annotated tiles with post=14.
+        return [(0, pre), (post, max(13, post)), (14, 14)]
     return FALLBACK_WINDOWS
+
+
+def window_composite(series, invalid, snow, f0, f1):
+    """Median of the usable frames f0..f1, preferring snow-free observations."""
+    frames = series[f0:f1 + 1].copy()
+    frames[invalid[f0:f1 + 1]] = np.nan
+    clear = frames.copy()
+    clear[snow[f0:f1 + 1]] = np.nan
+    with warnings.catch_warnings():
+        # All-NaN pixels are expected; they are filled by the fallbacks.
+        warnings.simplefilter("ignore", RuntimeWarning)
+        best = np.nanmedian(clear, axis=0)
+        return np.where(np.isfinite(best), best, np.nanmedian(frames, axis=0))
+
+
+def latest_clear(series, unusable, f0, f1):
+    """Most recent usable value of every pixel within frames f0..f1 (or NaN)."""
+    out = np.full(series.shape[1:], np.nan, dtype=np.float32)
+    for t in range(f0, f1 + 1):
+        ok = ~unusable[t]
+        out[ok] = series[t][ok]
+    return out
 
 
 def compute_slope(dem, pixel_size=10.0):
@@ -132,15 +158,15 @@ def convert_one_file(full_path, img_out_dir, mask_out_dir):
         #    only record of invalidity lives in SCL.
         scl = np.array(src.variables[SCL_VAR][:])
         invalid = np.isin(scl, SCL_INVALID)
+        snow = scl == SCL_SNOW
 
         band_series = {}
         for band_var in BAND_VARS:
-            arr = np.array(src.variables[band_var][:], dtype=np.float32)
-            arr[invalid] = np.nan
-            band_series[band_var] = arr
+            band_series[band_var] = np.array(src.variables[band_var][:],
+                                             dtype=np.float32)
 
         # Per-frame validity, averaged per window into the validity channel
-        valid_frames = (~invalid).astype(np.float32)
+        valid_frames = (~invalid & ~snow).astype(np.float32)
 
         # 3. Build the standardized temporal-stack layout matrix
         n_stacks = len(windows)
@@ -148,13 +174,14 @@ def convert_one_file(full_path, img_out_dir, mask_out_dir):
         for stack_idx, (f0, f1) in enumerate(windows):
             frame_slice = slice(f0, f1 + 1)
             for channel_idx, band_var in enumerate(BAND_VARS):
-                # A pixel invalid in EVERY frame of the window yields an
-                # all-NaN slice: nanmedian returns NaN (with a RuntimeWarning
-                # that would otherwise spam 13k times) and the isfinite guard
-                # falls back to 0.0 = "no information" after z-scoring.
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore", RuntimeWarning)
-                    stacked = np.nanmedian(band_series[band_var][frame_slice], axis=0)
+                stacked = window_composite(band_series[band_var], invalid, snow, f0, f1)
+                if stack_idx == 2:
+                    # LATE is one frame: where it is clouded or snowy, take the
+                    # latest clear post-event observation instead.
+                    clear = latest_clear(band_series[band_var], invalid | snow,
+                                         windows[1][0], f1)
+                    stacked = np.where(np.isfinite(clear), clear, stacked)
+                # Never observed at all: 0.0
                 standardized[stack_idx, :, :, channel_idx] = np.where(
                     np.isfinite(stacked), stacked, 0.0
                 )
@@ -292,9 +319,9 @@ def extract_and_convert_sen12_dataset(raw_s2_dir=None,
         import json
         json.dump(tile_metadata, jf, indent=0)
 
-    # The dataset layout changed: force a rebuild of the normalization stats
-    if os.path.exists(_norm_stats):
-        os.remove(_norm_stats)
+    # norm_stats.npz is deliberately kept: every released checkpoint expects its
+    # inputs scaled with these exact numbers. Delete it by hand only when
+    # retraining from scratch without reusing any existing checkpoint.
 
     print(f"\n================== CONVERSION SUCCESS ==================")
     print(f"Subfolder data translation complete!")

@@ -7,7 +7,7 @@ import torch
 import cv2
 import functools
 
-from model import CustomUNet
+from model import load_released_model
 from dataset import (normalize_standardized_image, stack_temporal_stacks,
                      NORM_STATS_PATH, NDVI_CHANNEL, POST_STACK)
 from spatial_math import extract_spatial_metrics, check_infrastructure_blockage
@@ -151,30 +151,13 @@ def load_normalization_stats():
         "They ship with the model weights; restore the file from git.")
 
 
-def infer_base_filters(state_dict, default=64):
-    """Read the model width straight out of the checkpoint.
-
-    The default width changed from 96 to 64 (the wider build overfit this
-    dataset). Hard-coding either value makes checkpoints from the other build
-    fail to load with an opaque shape error, so the width is read from the
-    first encoder conv, whose weight is (base_filters, in_channels, 3, 3).
-    """
-    weight = state_dict.get("down1.conv.0.weight")
-    return int(weight.shape[0]) if weight is not None else default
-
-
 @functools.lru_cache(maxsize=2)
 def _build_model_for(weights_mtime):
     """Build the U-Net and load weights. Keyed by weights file mtime so the
     model is built once per weights version and never re-read on every call
     (Streamlit reruns / repeated inferences)."""
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    state = torch.load(get_latest_weights_path(), map_location=device,
-                       weights_only=True)
-    base_filters = infer_base_filters(state)
-    unet = CustomUNet(in_channels=42, out_channels=1, base_filters=base_filters)
-    unet.load_state_dict(state)
-    return unet.to(device).eval()
+    return load_released_model(device)
 
 
 def get_cached_model():
