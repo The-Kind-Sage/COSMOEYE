@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it as below.
+type: software
+title: 'COSMOEYE: AI landslide detection from Sentinel-2 satellite imagery'
+abstract: A PyTorch U-Net pipeline that detects landslides in multi-temporal Sentinel-2 imagery, flags roads that are probably blocked and writes reports in English and Nepali, fully offline.
+authors:
+- family-names: Chand
+  given-names: Rohit
+  orcid: https://orcid.org/0009-0004-2778-2660
+  affiliation: IIMS College (Taylor's University), Kathmandu, Nepal
+- family-names: Roka
+  given-names: Alish
+- family-names: Thapa
+  given-names: Diwash Jung
+- family-names: Thapa
+  given-names: Sandeep
+license: MIT
+repository-code: https://github.com/The-Kind-Sage/COSMOEYE
+url: https://rohitchand.me/work/cosmoeye/
+keywords:
+- landslide detection
+- Sentinel-2
+- U-Net
+- remote sensing
+- Nepal

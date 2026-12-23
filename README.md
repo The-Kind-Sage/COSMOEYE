@@ -1,4 +1,4 @@
-# COSMOS-EYE
+# COSMOEYE (COSMOS-EYE): AI landslide detection from Sentinel-2 satellite imagery
 
 **Change Observation and Satellite Monitoring Of Slopes — Nepal**
 
